@@ -25,7 +25,7 @@ func (s *Server) routes() *http.ServeMux {
 
 // writeJSON sends v as JSON with the status code
 func writeJSON(w http.ResponseWriter, status int, v any) {
-	v.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	json.NewEncoder(w).Encode(v)
 }
