@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -62,4 +63,80 @@ func (s *Server) handleCreateList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, created)
+}
+
+// handleDeleteList deletes list by ID, catches errors and responds with status
+func (s *Server) handleDeleteList(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	err = s.store.DeleteList(r.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		http.Error(w, "list not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, "could not delete list", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handleItemsInList fetches all items in a list from a list ID, catches errors and responds with status
+func (s *Server) handleItemsInList(w http.ResponseWriter, r *http.Request) {
+	listID, err := pathID(r)
+	if err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	items, err := s.store.ItemsInList(r.Context(), listID)
+	if err != nil {
+		http.Error(w, "could not list items", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+// handleCreateItem creates an item in a list from the list ID, handles errors and responds with status.
+func (s *Server) handleCreateItem(w http.ResponseWriter, r *http.Request) {
+	listID, err := pathID(r)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	var item Item
+	if err := json.NewDecoder(r.Body).Decode(&item); err != nil || item.Name == "" {
+		http.Error(w, "an item needs a name", http.StatusBadRequest)
+		return
+	}
+	item.ListID = listID
+	if item.CreatedAt == 0 {
+		item.CreatedAt = time.Now().UnixMilli()
+	}
+	created, err := s.store.CreateItem(r.Context(), item)
+	if err != nil {
+		http.Error(w, "could not save item", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusCreated, created)
+}
+
+func (s *Server) handleDeleteItem(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	err = s.store.DeleteItem(r.Context(), id)
+	if errors.Is(err, ErrNotFound) {
+		http.Error(w, "item not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		http.Error(w, "could not delete item", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
